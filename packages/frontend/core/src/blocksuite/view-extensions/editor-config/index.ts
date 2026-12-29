@@ -27,7 +27,11 @@ export class AffineEditorConfigViewExtension extends ViewExtensionProvider<Affin
       return;
     }
 
-    if (context.scope === 'edgeless' || context.scope === 'page') {
+    if (
+      context.scope === 'edgeless' ||
+      context.scope === 'page' ||
+      context.scope === 'mobile-edgeless'
+    ) {
       context.register(getEditorConfigExtension(framework));
     }
   }

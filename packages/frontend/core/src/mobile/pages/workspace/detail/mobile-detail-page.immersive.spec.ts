@@ -120,13 +120,24 @@ describe('mobile detail page immersive helpers', () => {
     const resizeHandle = document.createElement('div');
     selectedRect.append(resizeHandle);
 
+    const selectionToolbar = document.createElement('affine-toolbar-widget');
+    const selectionToolbarButton = document.createElement('button');
+    selectionToolbar.append(selectionToolbarButton);
+
     const canvas = document.createElement('div');
 
-    document.body.append(toolbar, zoomToolbar, selectedRect, canvas);
+    document.body.append(
+      toolbar,
+      zoomToolbar,
+      selectedRect,
+      selectionToolbar,
+      canvas
+    );
 
     expect(isImmersiveTapTarget(toolbarButton)).toBe(false);
     expect(isImmersiveTapTarget(zoomButton)).toBe(false);
     expect(isImmersiveTapTarget(resizeHandle)).toBe(false);
+    expect(isImmersiveTapTarget(selectionToolbarButton)).toBe(false);
     expect(isImmersiveTapTarget(canvas)).toBe(true);
     expect(isImmersiveTapTarget(null)).toBe(false);
   });

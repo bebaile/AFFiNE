@@ -311,13 +311,33 @@ export class AffineToolbarWidget extends WidgetComponent {
       toolbar.dataset.mobile = 'true';
       this.shadowRoot!.append(toolbar);
 
-      // Position toolbar above virtual keyboard using Visual Viewport API
+      // Position toolbar above virtual keyboard and mobile app tabs
       updateMobilePosition = () => {
         const vv = window.visualViewport;
-        if (!vv) return;
-        const keyboardHeight = window.innerHeight - vv.height - vv.offsetTop;
-        toolbar.style.bottom = `${Math.max(16, keyboardHeight + 16)}px`;
+        const keyboardHeight = vv
+          ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+          : 0;
+        const baseBottom = Math.max(16, keyboardHeight + 16);
+        const appTabs = document.querySelector<HTMLElement>('#app-tabs');
+        const appTabsStyle = appTabs ? window.getComputedStyle(appTabs) : null;
+        const hasVisibleAppTabs =
+          !!appTabsStyle &&
+          appTabsStyle.display !== 'none' &&
+          appTabsStyle.visibility !== 'hidden';
+        toolbar.style.bottom =
+          hasVisibleAppTabs && keyboardHeight === 0
+            ? `calc(${baseBottom}px + var(--appTabSafeArea, 0px))`
+            : `${baseBottom}px`;
       };
+      const appTabs = document.querySelector<HTMLElement>('#app-tabs');
+      if (appTabs) {
+        const appTabsObserver = new MutationObserver(updateMobilePosition);
+        appTabsObserver.observe(appTabs, {
+          attributes: true,
+          attributeFilter: ['style', 'class'],
+        });
+        disposables.add(() => appTabsObserver.disconnect());
+      }
       if (window.visualViewport) {
         disposables.addFromEvent(
           window.visualViewport,

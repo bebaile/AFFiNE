@@ -6,6 +6,8 @@ const IMMERSIVE_TAP_EXCLUDE_SELECTORS = [
   'affine-edgeless-zoom-toolbar-widget',
   '.edgeless-zoom-toolbar-container',
   '.affine-edgeless-selected-rect',
+  'affine-toolbar-widget',
+  'editor-toolbar',
 ].join(', ');
 
 export function getLandscapeWindowMeasurement({

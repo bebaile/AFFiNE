@@ -1,4 +1,4 @@
-import { IS_IPAD } from '@blocksuite/global/env';
+import { IS_IOS, IS_IPAD } from '@blocksuite/global/env';
 import { Vec } from '@blocksuite/global/gfx';
 import { nextTick } from '@blocksuite/global/utils';
 
@@ -30,11 +30,21 @@ function createContext(
 
 const POLL_INTERVAL = 1000;
 
+function isEditableTouchTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+
+  return !!target.closest('input, textarea, [contenteditable="true"]');
+}
+
 abstract class PointerControllerBase {
   constructor(
     protected _dispatcher: UIEventDispatcher,
     protected _getRect: () => DOMRect
   ) {}
+
+  dispose(): void {}
 
   abstract listen(): void;
 }
@@ -77,6 +87,12 @@ class PointerEventForward extends PointerControllerBase {
 
   private readonly _startStates = new Map<PointerId, PointerEventState>();
 
+  private readonly _cancel = (event: PointerEvent) => {
+    const { pointerId } = event;
+    this._startStates.delete(pointerId);
+    this._lastStates.delete(pointerId);
+  };
+
   private readonly _upOrOut = (up: boolean) => (event: PointerEvent) => {
     const { pointerId } = event;
 
@@ -106,6 +122,8 @@ class PointerEventForward extends PointerControllerBase {
     disposables.addFromEvent(host, 'pointermove', this._move);
     disposables.addFromEvent(host, 'pointerup', this._upOrOut(true));
     disposables.addFromEvent(host, 'pointerout', this._upOrOut(false));
+    disposables.addFromEvent(host, 'pointercancel', this._cancel);
+    disposables.addFromEvent(host, 'lostpointercapture', this._cancel);
   }
 }
 
@@ -137,6 +155,13 @@ class ClickController extends PointerControllerBase {
   private _downPointerState: PointerEventState | null = null;
 
   private _pointerDownCount = 0;
+
+  private readonly _cancel = (event: PointerEvent) => {
+    if (this._downPointerState?.raw.pointerId === event.pointerId) {
+      this._downPointerState = null;
+      this._pointerDownCount = 0;
+    }
+  };
 
   private readonly _up = (event: PointerEvent) => {
     if (!this._downPointerState) return;
@@ -174,6 +199,8 @@ class ClickController extends PointerControllerBase {
 
     disposables.addFromEvent(host, 'pointerdown', this._down);
     disposables.addFromEvent(host, 'pointerup', this._up);
+    disposables.addFromEvent(host, 'pointercancel', this._cancel);
+    disposables.addFromEvent(host, 'lostpointercapture', this._cancel);
   }
 }
 
@@ -198,17 +225,20 @@ class DragController extends PointerControllerBase {
     });
     this._startPointerState = pointerState;
 
-    this._dispatcher.disposables.addFromEvent(
-      document,
-      'pointermove',
-      this._move
-    );
-    this._dispatcher.disposables.addFromEvent(document, 'pointerup', this._up);
+    this._detachDocumentListeners();
+    const doc = this._dispatcher.host.ownerDocument;
+    this._listenerDocument = doc;
+    doc.addEventListener('pointermove', this._move);
+    doc.addEventListener('pointerup', this._up);
+    doc.addEventListener('pointercancel', this._up);
+    doc.addEventListener('lostpointercapture', this._up);
   };
 
   private _dragging = false;
 
   private _lastPointerState: PointerEventState | null = null;
+
+  private _listenerDocument: Document | null = null;
 
   private readonly _move = (event: PointerEvent) => {
     if (
@@ -301,13 +331,21 @@ class DragController extends PointerControllerBase {
     );
   };
 
+  private _detachDocumentListeners() {
+    const doc = this._listenerDocument;
+    if (!doc) return;
+    doc.removeEventListener('pointermove', this._move);
+    doc.removeEventListener('pointerup', this._up);
+    doc.removeEventListener('pointercancel', this._up);
+    doc.removeEventListener('lostpointercapture', this._up);
+    this._listenerDocument = null;
+  }
+
   private readonly _reset = () => {
     this._dragging = false;
     this._startPointerState = null;
     this._lastPointerState = null;
-
-    document.removeEventListener('pointermove', this._move);
-    document.removeEventListener('pointerup', this._up);
+    this._detachDocumentListeners();
   };
 
   private _startPointerState: PointerEventState | null = null;
@@ -339,14 +377,16 @@ class DragController extends PointerControllerBase {
 
   // https://mikepk.com/2020/10/iOS-safari-scribble-bug/
   private _applyScribblePatch() {
-    if (!IS_IPAD) return;
+    if (!IS_IPAD && !IS_IOS) return;
 
     const { host, disposables } = this._dispatcher;
     disposables.addFromEvent(host, 'touchmove', (event: TouchEvent) => {
       if (
         this._dragging &&
         this._startPointerState &&
-        this._startPointerState.raw.pointerType === 'pen'
+        this._startPointerState.raw.pointerType === 'pen' &&
+        !isEditableTouchTarget(event.target) &&
+        event.cancelable
       ) {
         event.preventDefault();
       }
@@ -386,6 +426,11 @@ class DragController extends PointerControllerBase {
     disposables.addFromEvent(host, 'drop', this._nativeDrop);
     disposables.addFromEvent(host, 'dragover', this._nativeDragOver);
     disposables.addFromEvent(host, 'dragleave', this._nativeDragLeave);
+  }
+
+  override dispose(): void {
+    this._reset();
+    this._nativeDragging = false;
   }
 }
 
@@ -512,6 +557,8 @@ abstract class DualDragControllerBase extends PointerControllerBase {
     disposables.addFromEvent(host, 'pointermove', this._move);
     disposables.addFromEvent(host, 'pointerup', this._upOrOut);
     disposables.addFromEvent(host, 'pointerout', this._upOrOut);
+    disposables.addFromEvent(host, 'pointercancel', this._upOrOut);
+    disposables.addFromEvent(host, 'lostpointercapture', this._upOrOut);
   }
 }
 
@@ -617,6 +664,7 @@ export class PointerControl {
       clearInterval(this._pollingInterval);
       this._pollingInterval = null;
     }
+    this.controllers.forEach(controller => controller.dispose());
   }
 
   listen() {

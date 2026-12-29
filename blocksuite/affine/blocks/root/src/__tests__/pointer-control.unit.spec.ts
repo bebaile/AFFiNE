@@ -1,9 +1,6 @@
-// @vitest-environment happy-dom
 import { DisposableGroup } from '@blocksuite/global/disposable';
+import { PointerControl, type UIEventDispatcher } from '@blocksuite/std';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-
-import { PointerControl } from '../../event/control/pointer.js';
-import type { UIEventDispatcher } from '../../event/dispatcher.js';
 
 const createPointerControlFixture = () => {
   const host = document.createElement('div');

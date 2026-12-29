@@ -311,7 +311,7 @@ export class AffineToolbarWidget extends WidgetComponent {
       toolbar.dataset.mobile = 'true';
       this.shadowRoot!.append(toolbar);
 
-      // Position toolbar above virtual keyboard and mobile app tabs
+      // Position toolbar above virtual keyboard, app tabs and edgeless toolbar
       updateMobilePosition = () => {
         const vv = window.visualViewport;
         const keyboardHeight = vv
@@ -319,14 +319,12 @@ export class AffineToolbarWidget extends WidgetComponent {
           : 0;
         const baseBottom = Math.max(16, keyboardHeight + 16);
         const appTabs = document.querySelector<HTMLElement>('#app-tabs');
-        const appTabsStyle = appTabs ? window.getComputedStyle(appTabs) : null;
-        const hasVisibleAppTabs =
-          !!appTabsStyle &&
-          appTabsStyle.display !== 'none' &&
-          appTabsStyle.visibility !== 'hidden';
+        const appTabsHeight = appTabs?.getBoundingClientRect().height ?? 0;
+        // Edgeless toolbar is 64px high with 16px bottom padding.
+        const chromeHeight = appTabsHeight + 80;
         toolbar.style.bottom =
-          hasVisibleAppTabs && keyboardHeight === 0
-            ? `calc(${baseBottom}px + var(--appTabSafeArea, 0px))`
+          keyboardHeight === 0
+            ? `calc(${baseBottom}px + ${chromeHeight}px)`
             : `${baseBottom}px`;
       };
       const appTabs = document.querySelector<HTMLElement>('#app-tabs');

@@ -46,6 +46,7 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { EdgelessPageKeyboardManager } from './edgeless-keyboard.js';
 import type { EdgelessRootService } from './edgeless-root-service.js';
+import { shouldPreventEdgelessTouchDefault } from './touch-guard.js';
 import { isCanvasElement } from './utils/query.js';
 
 export class EdgelessRootBlockComponent extends BlockComponent<
@@ -56,6 +57,7 @@ export class EdgelessRootBlockComponent extends BlockComponent<
     affine-edgeless-root {
       -webkit-user-select: none;
       user-select: none;
+      -webkit-touch-callout: none;
       display: block;
       height: 100%;
       touch-action: none;
@@ -217,6 +219,36 @@ export class EdgelessRootBlockComponent extends BlockComponent<
         return false;
       })
     );
+  }
+
+  private _initTouchEventGuard() {
+    const viewport = this.gfxViewportElm;
+    if (!viewport) return;
+
+    const createGuard = (phase: 'start' | 'move') => (event: TouchEvent) => {
+      if (!event.cancelable) return;
+
+      if (
+        shouldPreventEdgelessTouchDefault({
+          target: event.target,
+          toolName: this.gfx.tool.currentToolName$.peek(),
+          dragging: this.gfx.tool.dragging$.peek(),
+          phase,
+        })
+      ) {
+        event.preventDefault();
+      }
+    };
+
+    this._disposables.addFromEvent(
+      viewport,
+      'touchstart',
+      createGuard('start'),
+      { passive: false }
+    );
+    this._disposables.addFromEvent(viewport, 'touchmove', createGuard('move'), {
+      passive: false,
+    });
   }
 
   private _initPixelRatioChangeEffect() {
@@ -452,6 +484,7 @@ export class EdgelessRootBlockComponent extends BlockComponent<
     this._initWheelEvent();
     this._initPanEvent();
     this._initPinchEvent();
+    this._initTouchEventGuard();
 
     if (this.store.readonly) {
       this.gfx.tool.setTool(PanTool, { panning: true });
